@@ -47,7 +47,8 @@ foreach ($rede in $Redes) {
         $portas = @($abertos | Where-Object { $_.Ip -eq $ip } | ForEach-Object Porta)
         $nome = '-'
         if ($portas -contains 8008) {
-            try { $nome = (Invoke-RestMethod -Uri "http://${ip}:8008/setup/eureka_info?params=name" -TimeoutSec 3).name } catch { }
+            try { $nome = (Invoke-RestMethod -Uri "http://${ip}:8008/setup/eureka_info?params=name" -TimeoutSec 3).name }
+            catch { Write-Verbose "Sem nome via Cast em ${ip}: $($_.Exception.Message)" }
         }
         $achados += [pscustomobject]@{
             Endereco       = $ip

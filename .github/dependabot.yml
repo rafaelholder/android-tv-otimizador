@@ -1,0 +1,7 @@
+# Mantem atualizadas as Actions do CI (fixadas por SHA do commit em .github/workflows/ci.yml).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

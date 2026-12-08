@@ -1,6 +1,9 @@
 # Backups gerados pelos scripts: contem IP e modelo do aparelho de quem rodou
 backups/
 
+# Resultados dos testes (gerados pelo tests\Invoke-Testes.ps1)
+tests/resultados/
+
 # Arquivos do sistema/editor
 Thumbs.db
 desktop.ini

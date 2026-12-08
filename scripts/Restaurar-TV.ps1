@@ -53,9 +53,12 @@ if (-not (Confirm-Acao -Pergunta "Restaurar?" -Sim:$Sim)) { Write-Aviso "Cancela
 
 Write-Etapa "Restaurando apps"
 foreach ($a in $acoes) {
+    # Cada tipo de acao gravado pelo Otimizar-TV.ps1 precisa de um caso aqui (os testes conferem).
     switch ($a.tipo) {
+        'desativar' { $r = (Invoke-TvShell $serial @('pm','enable',$a.pacote)) -join ' ' }
+        'launcher'  { $r = (Invoke-TvShell $serial @('pm','enable',$a.pacote)) -join ' ' }
         'remover'   { $r = (Invoke-TvShell $serial @('cmd','package','install-existing',$a.pacote)) -join ' ' }
-        default     { $r = (Invoke-TvShell $serial @('pm','enable',$a.pacote)) -join ' ' }   # desativar / launcher
+        default     { $r = "tipo de acao desconhecido '$($a.tipo)'; nada feito" }
     }
     if ($r -match 'installed|enabled|Success') { Write-Ok $a.pacote } else { Write-Aviso "$($a.pacote): $r" }
 }

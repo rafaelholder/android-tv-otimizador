@@ -1,5 +1,7 @@
 # Android TV Otimizador
 
+[![CI](https://github.com/rafaelholder/android-tv-otimizador/actions/workflows/ci.yml/badge.svg)](https://github.com/rafaelholder/android-tv-otimizador/actions/workflows/ci.yml)
+
 Scripts em PowerShell e um guia passo a passo para deixar **Android TVs e sticks (Xiaomi, TCL e outros) mais leves e com menos rastreamento**: sem root, pela rede, usando o ADB oficial do Google.
 
 Tudo o que os scripts fazem **pode ser desfeito**. Nada é apagado do sistema, e um reset de fábrica também volta tudo ao original.
@@ -93,6 +95,40 @@ Todos os scripts têm ajuda: `Get-Help .\Otimizar-TV.ps1 -Full`.
 - **Conferência pós-ajuste.** Alguns firmwares reativam apps sozinhos. O script verifica e trata esses casos.
 - **Launcher com segurança.** Se o botão Home não abrir o novo launcher, o original é reativado na hora.
 - **Depuração desligada no final.** Com a depuração ligada, qualquer aparelho da rede que você autorizar pode controlar a TV.
+
+## Testes e qualidade
+
+Os scripts mexem num aparelho de verdade, então cada mudança passa por lint e testes antes de ir para a `main`. O [CI](.github/workflows/ci.yml) roda tudo no **Windows PowerShell 5.1** e no **PowerShell 7**.
+
+**Sem TV.** Os testes rodam os scripts de verdade contra um [adb falso](tests/AdbFalso/adb.ps1). Ele simula um aparelho a partir de cada perfil e reproduz o que acontece nos aparelhos reais:
+- app que o sistema reativa sozinho;
+- atualização que reativa o app;
+- Home que não abre o launcher novo.
+
+Ele também registra cada comando enviado.
+
+O que os testes garantem:
+
+| Garantia | Teste |
+|---|---|
+| O backup é gravado **antes** de qualquer comando que altere o aparelho | [`Otimizar.Tests.ps1`](tests/Otimizar.Tests.ps1) |
+| Otimizar e depois Restaurar deixa o aparelho **exatamente como era**; cada ação do backup recebe o comando de reversão certo | [`Restaurar.Tests.ps1`](tests/Restaurar.Tests.ps1) |
+| Todo tipo de ação gravado pelo Otimizar tem um caso no Restaurar | [`Estaticos.Tests.ps1`](tests/Estaticos.Tests.ps1) |
+| Pacotes protegidos, apps do usuário e pacotes em `-Manter`/`-Preservar` nunca recebem comando | `Otimizar` e `Limpar` |
+| `-Simular` não altera nada; porta fechada e falta de backup saem com erro claro | todos |
+| O repositório não tem **IP nem e-mail** fora dos exemplos | [`Estaticos.Tests.ps1`](tests/Estaticos.Tests.ps1) |
+| Perfis válidos, sem pacote protegido e sem modelo repetido | [`Estaticos.Tests.ps1`](tests/Estaticos.Tests.ps1) |
+| Sintaxe, ASCII (exigência do PowerShell 5.1) e ajuda em todo script | [`Estaticos.Tests.ps1`](tests/Estaticos.Tests.ps1) |
+
+O lint usa o [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer), e qualquer aviso reprova. As regras desligadas estão justificadas em [`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1).
+
+Para rodar no seu PC:
+
+```powershell
+Install-Module Pester -RequiredVersion 5.9.2 -Scope CurrentUser -SkipPublisherCheck
+Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
+.\tests\Invoke-Testes.ps1
+```
 
 ## Desfazer
 

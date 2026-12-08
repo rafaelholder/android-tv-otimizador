@@ -17,7 +17,20 @@ function Write-Info  { param([string]$Texto) Write-Host "       $Texto" }
 
 function Get-RaizProjeto { $script:Raiz }
 
+function Wait-Segundos {
+    # Toda espera dos scripts passa por aqui. Com ANDROID_TV_SEM_ESPERA=1 (usado pelos testes) nao espera.
+    param([int]$Segundos)
+    if ($env:ANDROID_TV_SEM_ESPERA -eq '1' -or $Segundos -le 0) { return }
+    Start-Sleep -Seconds $Segundos
+}
+
 function Get-AdbPath {
+    # 0) caminho explicito (adb fora do padrao, ou o adb falso dos testes)
+    if ($env:ANDROID_TV_ADB) {
+        if (Test-Path $env:ANDROID_TV_ADB) { return $env:ANDROID_TV_ADB }
+        throw "ANDROID_TV_ADB aponta para '$env:ANDROID_TV_ADB', que nao existe."
+    }
+
     # 1) adb no PATH
     $cmd = Get-Command adb -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
@@ -83,7 +96,7 @@ function Connect-Tv {
             Write-Aviso "Aceite o aviso 'Permitir depuracao USB?' na TV (marque 'Sempre permitir deste computador')."
             $avisou = $true
         }
-        Start-Sleep -Seconds 3
+        Wait-Segundos 3
         # Depois de aceito, uma conexao 'unauthorized' antiga pode ficar presa: reinicia o servidor adb a cada 20s.
         if (((Get-Date) - $ultimaReconexao).TotalSeconds -ge 20) {
             & $adb kill-server 2>$null | Out-Null
@@ -135,7 +148,10 @@ function Get-TvConfig {
 }
 
 function Set-TvConfig {
+    # Valor $null volta a configuracao para o padrao do aparelho (settings delete).
+    [CmdletBinding(SupportsShouldProcess)]
     param([string]$Serial, [string]$Tabela, [string]$Chave, $Valor)
+    if (-not $PSCmdlet.ShouldProcess("$Tabela/$Chave", "definir como '$Valor'")) { return }
     if ($null -eq $Valor) { Invoke-TvShell $Serial @('settings','delete',$Tabela,$Chave) | Out-Null }
     else { Invoke-TvShell $Serial @('settings','put',$Tabela,$Chave,"$Valor") | Out-Null }
 }
@@ -176,7 +192,8 @@ function Find-TvPerfil {
 }
 
 function Get-PastaBackups {
-    $pasta = Join-Path (Get-RaizProjeto) "backups"
+    # ANDROID_TV_BACKUPS troca a pasta (os testes usam uma pasta temporaria).
+    $pasta = if ($env:ANDROID_TV_BACKUPS) { $env:ANDROID_TV_BACKUPS } else { Join-Path (Get-RaizProjeto) "backups" }
     if (-not (Test-Path $pasta)) { New-Item -ItemType Directory -Path $pasta | Out-Null }
     $pasta
 }

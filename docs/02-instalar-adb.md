@@ -22,6 +22,16 @@ Os scripts encontram o `adb.exe` sozinhos, mesmo que ele não esteja no PATH. El
 2. Extraia, por exemplo, em `C:\platform-tools`.
 3. Adicione essa pasta ao PATH, ou rode os scripts mesmo assim. Se não encontrarem o adb, eles avisam.
 
+## adb em outro lugar
+
+Se o seu `adb.exe` está numa pasta que os scripts não procuram, aponte para ele antes de rodar:
+
+```powershell
+$env:ANDROID_TV_ADB = 'C:\caminho\para\platform-tools\adb.exe'
+```
+
+É o mesmo mecanismo que os testes usam para trocar o adb pelo [adb falso](../tests/AdbFalso/adb.ps1).
+
 ## Conferir
 
 ```powershell

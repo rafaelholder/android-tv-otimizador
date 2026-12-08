@@ -81,18 +81,23 @@ if ($IncluirMiracast -and $perfilObj.opcionais.miracast)   { $paraDesativar += @
 if ($IncluirStreaming -and $perfilObj.opcionais.streaming) { $paraDesativar += @($perfilObj.opcionais.streaming) }
 $paraRemover = @($perfilObj.remover)
 
-$plano = New-Object System.Collections.Generic.List[object]
-function Add-Plano($acao, $item) {
-    $p = $item.pacote
-    $situacao = 'aplicar'
-    if ($protegidos -contains $p)             { $situacao = 'protegido (ignorado)' }
-    elseif ($Manter -contains $p)             { $situacao = 'mantido (-Manter)' }
-    elseif ($pacotes.Todos -notcontains $p)   { $situacao = 'nao existe aqui' }
-    elseif ($acao -eq 'desativar' -and $pacotes.Desativados -contains $p) { $situacao = 'ja desativado' }
-    $plano.Add([pscustomobject]@{ Acao = $acao; Pacote = $p; Descricao = $item.descricao; Situacao = $situacao })
+function Get-Situacao {
+    # O que fazer com um pacote do perfil. A ordem importa: protegido e -Manter vencem tudo.
+    param([string]$Acao, [string]$Pacote, [string[]]$Protegidos, [string[]]$Mantidos, $NoAparelho)
+    if ($Protegidos -contains $Pacote)          { return 'protegido (ignorado)' }
+    if ($Mantidos -contains $Pacote)            { return 'mantido (-Manter)' }
+    if ($NoAparelho.Todos -notcontains $Pacote) { return 'nao existe aqui' }
+    if ($Acao -eq 'desativar' -and $NoAparelho.Desativados -contains $Pacote) { return 'ja desativado' }
+    return 'aplicar'
 }
-foreach ($i in $paraDesativar) { Add-Plano 'desativar' $i }
-foreach ($i in $paraRemover)   { Add-Plano 'remover' $i }
+
+$entradas = @($paraDesativar | ForEach-Object { [pscustomobject]@{ Acao = 'desativar'; Item = $_ } }) +
+            @($paraRemover   | ForEach-Object { [pscustomobject]@{ Acao = 'remover';   Item = $_ } })
+$plano = New-Object System.Collections.Generic.List[object]
+foreach ($e in $entradas) {
+    $situacao = Get-Situacao -Acao $e.Acao -Pacote $e.Item.pacote -Protegidos $protegidos -Mantidos $Manter -NoAparelho $pacotes
+    $plano.Add([pscustomobject]@{ Acao = $e.Acao; Pacote = $e.Item.pacote; Descricao = $e.Item.descricao; Situacao = $situacao })
+}
 
 Write-Etapa "Plano"
 $plano | Format-Table Acao, Pacote, Situacao, Descricao -AutoSize | Out-String -Width 220 | Write-Host
@@ -152,7 +157,7 @@ Save-Backup
 
 # ---------------------------------------------------------------- conferencia
 Write-Etapa "Conferindo se algum app voltou sozinho (20 s)"
-Start-Sleep -Seconds 20
+Wait-Segundos 20
 $desatAgora = (Get-TvPacotes -Serial $serial).Desativados
 foreach ($a in @($backup.acoes | Where-Object { $_.tipo -eq 'desativar' })) {
     if ($desatAgora -notcontains $a.pacote) {
@@ -174,17 +179,20 @@ if ($TrocarLauncher) {
         Write-Info "Abrindo o Projectivy Launcher na Play Store do aparelho..."
         Invoke-TvShell $serial @('am','start','-a','android.intent.action.VIEW','-d',"market://details?id=$ProjectivyPacote",'-p','com.android.vending') | Out-Null
         Write-Aviso "Na TV, clique em 'Instalar'. (Se a Play Store pedir login, entre com uma conta Google.) Esperando ate 5 min..."
-        $limite = (Get-Date).AddMinutes(5)
-        while ((Get-Date) -lt $limite -and -not ((Invoke-TvShell $serial @('pm','list','packages',$ProjectivyPacote)) -match $ProjectivyPacote)) { Start-Sleep -Seconds 5 }
+        for ($tentativa = 0; $tentativa -lt 60; $tentativa++) {   # 60 x 5 s = 5 min
+            if ((Invoke-TvShell $serial @('pm','list','packages',$ProjectivyPacote)) -match $ProjectivyPacote) { break }
+            Wait-Segundos 5
+        }
     }
     if (-not ((Invoke-TvShell $serial @('pm','list','packages',$ProjectivyPacote)) -match $ProjectivyPacote)) {
         Write-Aviso "Projectivy nao foi instalado; o launcher original foi mantido."
     } elseif ($protegidos -contains $orig) {
         Write-Aviso "O launcher original esta na lista de protegidos; nao vou desativar."
+    } elseif (-not (((Invoke-TvShell $serial @('pm','disable-user','--user','0',$orig)) -join ' ') -match 'disabled-user')) {
+        Write-Aviso "Nao consegui desativar o launcher original '$orig'; nada foi trocado."
     } else {
-        $r = (Invoke-TvShell $serial @('pm','disable-user','--user','0',$orig)) -join ' '
         Invoke-TvShell $serial @('input','keyevent','KEYCODE_HOME') | Out-Null
-        Start-Sleep -Seconds 6
+        Wait-Segundos 6
         $foco = (Invoke-TvShell $serial @('dumpsys','window')) | Select-String 'mCurrentFocus' | Select-Object -Last 1
         if ("$foco" -match $ProjectivyPacote) {
             $backup.acoes.Add(@{ tipo = 'launcher'; pacote = $orig })
@@ -201,7 +209,7 @@ if ($TrocarLauncher) {
 
 # ---------------------------------------------------------------- final
 Write-Etapa "Resumo"
-$feitas = @($backup.acoes)
+$feitas = $backup.acoes.ToArray()   # @() numa List com hashtables da erro "Argument types do not match"
 Write-Ok ("{0} desativados, {1} removidos do usuario{2}" -f
     @($feitas | Where-Object { $_.tipo -eq 'desativar' }).Count,
     @($feitas | Where-Object { $_.tipo -eq 'remover' }).Count,

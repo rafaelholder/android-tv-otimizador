@@ -24,13 +24,13 @@ if (-not (Test-PortaAberta -Ip $e.Ip -Porta $e.Porta)) { Write-Ok "A porta ja es
 try { $serial = Connect-Tv -Endereco $Endereco } catch { Write-Erro $_.Exception.Message; exit 1 }
 Invoke-TvShell $serial @('input','keyevent','KEYCODE_HOME') | Out-Null
 Invoke-TvShell $serial @('settings','put','global','adb_enabled','0') | Out-Null
-Start-Sleep -Seconds 5
+Wait-Segundos 5
 
 if (Test-PortaAberta -Ip $e.Ip -Porta $e.Porta) {
     Write-Aviso "A porta continua aberta; reiniciando o aparelho para aplicar..."
     & $adb -s $serial reboot 2>$null | Out-Null
     & $adb disconnect $serial 2>$null | Out-Null
-    Start-Sleep -Seconds 80
+    Wait-Segundos 80
 }
 & $adb disconnect $serial 2>$null | Out-Null
 
